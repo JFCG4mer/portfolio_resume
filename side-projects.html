@@ -44,7 +44,11 @@
 
   :root { --navh: 76px; }
   /* Deep links and in-page jumps land below the sticky nav, not under it. */
-  section[id] { scroll-margin-top: calc(var(--navh) + 8px); }
+  section[id] { scroll-margin-top: var(--navh); }
+  /* Space between sections sits at the END of each one, so every section opens
+     with its header and anchor jumps land with no gap above it. */
+  #work, #experience, #resume { padding-top: 0 !important; padding-bottom: 88px !important; }
+  #work article:last-of-type { margin-bottom: 0 !important; }
   [data-sticky-head] {
     position: sticky;
     top: var(--navh);
@@ -334,12 +338,23 @@ class Component extends DCLogic {
             if (r.top <= line || (s.id === 'contact' && r.bottom <= innerHeight + 4)) active = a;
           });
         }
+        // A section the reader jumped to stays marked until they scroll, even
+        // when the page is too short to bring it all the way to the top.
+        active = inPage.find(a => a.hash === this._navPick) || active;
         links.forEach(a => {
           if (a !== active) a.removeAttribute('aria-current');
           else if (!a.hasAttribute('aria-current')) a.setAttribute('aria-current', a.hash ? 'true' : 'page');
         });
       };
       this._navSpy = () => { if (!this._navRaf) this._navRaf = requestAnimationFrame(mark); };
+      this._navPick = location.hash;
+      this._navClear = () => { this._navPick = ''; };
+      this._navJump = e => {
+        const a = e.target.closest && e.target.closest('[data-nav] a');
+        if (a) { this._navPick = a.hash; this._navSpy(); }
+      };
+      ['wheel', 'touchmove', 'mousedown', 'keydown'].forEach(t => document.addEventListener(t, this._navClear, { passive: true }));
+      document.addEventListener('click', this._navJump);
       // Capture phase: the page scrolls inside a container, not the window.
       document.addEventListener('scroll', this._navSpy, { capture: true, passive: true });
       window.addEventListener('resize', this._navSpy, { passive: true });
@@ -714,6 +729,7 @@ class Component extends DCLogic {
   }
   componentWillUnmount() {
     this._mo && this._mo.disconnect();
+    this._navClear && (['wheel', 'touchmove', 'mousedown', 'keydown'].forEach(t => document.removeEventListener(t, this._navClear)), document.removeEventListener('click', this._navJump));
     this._navSpy && (document.removeEventListener('scroll', this._navSpy, true), window.removeEventListener('resize', this._navSpy));
     document.body.removeEventListener('mousemove', this._mag);
     document.body.removeEventListener('mouseout', this._magOut);
