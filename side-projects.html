@@ -43,16 +43,44 @@
   ::selection { background: #1F4E46; color: #F5F2EC; }
 
   :root { --navh: 76px; }
+  /* Deep links and in-page jumps land below the sticky nav, not under it. */
+  section[id] { scroll-margin-top: calc(var(--navh) + 8px); }
   [data-sticky-head] {
     position: sticky;
     top: var(--navh);
     z-index: 20;
+    /* Quiet strip: a slim context line in the same glass as the nav.
+       !important because the headings carry inline styles. */
     margin-left: calc(-1 * clamp(20px, 5vw, 40px)) !important;
     margin-right: calc(-1 * clamp(20px, 5vw, 40px)) !important;
-    padding: 24px clamp(20px, 5vw, 40px) 22px !important;
-    background: #E8E4DA;
-    border-bottom: 1px solid rgba(23, 24, 26, 0.10);
+    padding: 14px clamp(20px, 5vw, 40px) 13px !important;
+    background: rgba(232, 228, 218, 0.82);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid rgba(23, 24, 26, 0.12);
   }
+  h2[data-sticky-head], [data-sticky-head] h2 {
+    font-family: 'IBM Plex Sans', system-ui, sans-serif !important;
+    font-size: 15px !important;
+    font-weight: 600 !important;
+    line-height: 1.35 !important;
+    letter-spacing: 0.14em !important;
+    text-transform: uppercase;
+    color: #1F4E46;
+  }
+  /* Nav links share one pill shape so the active one never shifts the row. */
+  [data-nav] { gap: 6px clamp(0px, 0.6vw, 6px) !important; margin-right: -13px; }
+  [data-nav] a {
+    padding: 6px 13px;
+    border-radius: 999px;
+    color: #6E6A61;
+    white-space: nowrap;
+    transition: background 200ms ease, color 200ms ease;
+  }
+  [data-nav] a:hover { color: #17181A; }
+  [data-nav] a[aria-current] { background: rgba(31, 78, 70, 0.12); color: #1F4E46; }
+  @media (max-width: 700px) { [data-nav] { margin-right: 0; } }
+
   [data-nav] .nav-break { display: none; flex-basis: 100%; height: 0; }
   @media (max-width: 700px) {
     [data-nav] .nav-break { display: block; }
@@ -82,7 +110,7 @@
   <nav style="position:sticky;top:0;z-index:40;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px clamp(12px,3vw,24px);margin:0 calc(-1 * clamp(20px,5vw,40px));padding:20px clamp(20px,5vw,40px);background:rgba(245,242,236,0.82);backdrop-filter:blur(14px);border-bottom:1px solid rgba(23,24,26,0.08)">
     <a href="#top" style="display:inline-flex;align-items:center;gap:12px;font-family:Newsreader,serif;font-size:clamp(16px,4vw,19px);letter-spacing:0.01em;color:#17181A;white-space:nowrap;flex:0 0 auto"><span style="display:inline-flex;align-items:center;justify-content:center;flex:0 0 30px;width:30px;height:30px;min-width:30px;aspect-ratio:1/1;border-radius:50%;background:#1F4E46;color:#F5F2EC;font-family:'IBM Plex Sans',sans-serif;font-size:12px;font-weight:600;letter-spacing:0.02em">JC</span>Jamie Carlson</a>
     <div data-nav style="display:flex;flex-wrap:wrap;gap:8px clamp(14px,3.2vw,28px);align-items:center;justify-content:flex-end;font-size:clamp(12px,3vw,13.5px);letter-spacing:0.04em;text-transform:uppercase">
-      <a href="/#work" style="color:#6E6A61;white-space:nowrap" style-hover="color:#17181A">Work</a>
+      <a href="/#work" style="color:#6E6A61;white-space:nowrap" style-hover="color:#17181A">Products</a>
       <a href="/#experience" style="color:#6E6A61;white-space:nowrap" style-hover="color:#17181A">Experience</a>
       <a href="/#resume" style="color:#6E6A61;white-space:nowrap" style-hover="color:#17181A">Resume</a>
       <a href="/#contact" style="color:#6E6A61;white-space:nowrap" style-hover="color:#17181A">Contact</a>
@@ -283,25 +311,96 @@ class Component extends DCLogic {
           a.href = item.href;
           a.textContent = item.label;
           if (/^https?:/.test(item.href)) { a.target = '_blank'; a.rel = 'noopener'; }
-          a.style.cssText = 'color:#6E6A61;text-decoration:none;white-space:nowrap';
-          a.addEventListener('mouseenter', () => { a.style.color = '#17181A'; });
-          a.addEventListener('mouseleave', () => { a.style.color = '#6E6A61'; });
           nav.appendChild(a);
         });
       }
     }
+    // Mark the nav item for the section being read, or for the current page.
+    if (!this._navSpy) {
+      const page = p => p.replace(/\/index\.html$/, '/').replace(/\.html$/, '').replace(/(.)\/$/, '$1');
+      const mark = () => {
+        this._navRaf = 0;
+        const links = [...document.querySelectorAll('[data-nav] a')];
+        const here = page(location.pathname);
+        const inPage = links.filter(a => a.hash && page(a.pathname) === here && a.host === location.host);
+        let active = links.find(a => !a.hash && a.host === location.host && page(a.pathname) === here) || null;
+        if (!active) {
+          const line = innerHeight * 0.35;
+          inPage.forEach(a => {
+            const s = document.getElementById(a.hash.slice(1));
+            if (!s) return;
+            const r = s.getBoundingClientRect();
+            // The last section is too short to reach the line, so page end counts.
+            if (r.top <= line || (s.id === 'contact' && r.bottom <= innerHeight + 4)) active = a;
+          });
+        }
+        links.forEach(a => {
+          if (a !== active) a.removeAttribute('aria-current');
+          else if (!a.hasAttribute('aria-current')) a.setAttribute('aria-current', a.hash ? 'true' : 'page');
+        });
+      };
+      this._navSpy = () => { if (!this._navRaf) this._navRaf = requestAnimationFrame(mark); };
+      // Capture phase: the page scrolls inside a container, not the window.
+      document.addEventListener('scroll', this._navSpy, { capture: true, passive: true });
+      window.addEventListener('resize', this._navSpy, { passive: true });
+    }
+    this._navSpy();
     return true;
   }
 
+  restoreHash() {
+    // Content renders after content/*.json loads, so a deep link such as
+    // /#work is applied by the browser while that section is still empty and
+    // lands at the top of the page. Re-apply it once the content is in.
+    // The element must be re-queried every frame: React replaces these nodes
+    // when it re-renders, and scrollIntoView on a detached node does nothing.
+    if (this._hashDone) return;
+    const id = (location.hash || '').slice(1);
+    if (!id) { this._hashDone = true; return; }
+    this._hashDone = true;
+
+    // Hold the target in place while the page is still growing: content
+    // renders first, then screenshots load and push the layout down. Stop once
+    // the page height has been steady for a moment. Re-applying when already
+    // correct is a no-op, and any real scroll from the reader cancels it.
+    let start = performance.now();
+    let lastH = -1, steadySince = start, aborted = false;
+    const stop = () => { aborted = true; };
+    const events = ['wheel', 'touchstart', 'keydown'];
+    const cleanup = () => events.forEach(e => window.removeEventListener(e, stop));
+    events.forEach(e => window.addEventListener(e, stop, { once: true, passive: true }));
+
+    const tick = () => {
+      if (aborted) { cleanup(); return; }
+      // Re-query every frame: React replaces these nodes when it re-renders,
+      // and scrollIntoView on a detached node does nothing.
+      const el = document.getElementById(id);
+      if (el && el.isConnected) el.scrollIntoView({ block: 'start', behavior: 'auto' });
+
+      const now = performance.now();
+      const h = Math.round(document.body.scrollHeight);
+      // The clock only starts once content/*.json is in (config.js always sets
+      // SITE_CONFIG, even on failure), so slow connections are not cut short.
+      if (!window.SITE_CONFIG) { start = now; steadySince = now; }
+      if (h !== lastH) { lastH = h; steadySince = now; }
+      // Steady for 500ms, or 6s elapsed, whichever comes first.
+      if (now - steadySince < 500 && now - start < 6000) requestAnimationFrame(tick);
+      else cleanup();
+    };
+    requestAnimationFrame(tick);
+  }
   componentDidMount() {
     const root = document.body;
     if (window.SITE_CONFIG_READY && !window.SITE_CONFIG) {
-      window.SITE_CONFIG_READY.then(() => { this.applyConfig(); this.forceUpdate(); });
+      window.SITE_CONFIG_READY.then(() => {
+        this.applyConfig(); this.forceUpdate(); this.restoreHash();
+      });
     }
+    this.restoreHash();   // config may already be present; the call is idempotent
     if (!this.applyConfig()) {
       let tries = 0;
       const wait = setInterval(() => {
-        if (this.applyConfig()) { clearInterval(wait); this.forceUpdate(); }
+        if (this.applyConfig()) { clearInterval(wait); this.forceUpdate(); this.restoreHash(); }
         else if (++tries > 20) clearInterval(wait);
       }, 150);
       this._cfgWait = wait;
@@ -615,6 +714,7 @@ class Component extends DCLogic {
   }
   componentWillUnmount() {
     this._mo && this._mo.disconnect();
+    this._navSpy && (document.removeEventListener('scroll', this._navSpy, true), window.removeEventListener('resize', this._navSpy));
     document.body.removeEventListener('mousemove', this._mag);
     document.body.removeEventListener('mouseout', this._magOut);
     this._carInit && clearInterval(this._carInit);
